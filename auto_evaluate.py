@@ -1,6 +1,6 @@
-import glob
 import os
 import smtplib
+from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 
 import pandas as pd
@@ -64,12 +64,13 @@ def calc_stats(df):
 
 
 def main():
-    pred_files = sorted(glob.glob(os.path.join(PRED_DIR, "pred_*.csv")))
-    if not pred_files:
-        print("⚠️ predictions/ フォルダに予測CSVが見つかりません。")
+    # 日本時間の今日の日付を確認（予測CSVがなければスキップ）
+    today_jst = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d")
+    latest_pred_path = os.path.join(PRED_DIR, f"pred_{today_jst}.csv")
+    if not os.path.exists(latest_pred_path):
+        print(f"ℹ️ 本日（{today_jst}）の予測CSVがないため終了します。")
         return
 
-    latest_pred_path = pred_files[-1]
     df_pred = pd.read_csv(latest_pred_path, dtype={"game_id": str, "box_horses": str, "purchased_combos": str})
     df_pred["game_id"] = df_pred["game_id"].astype(str).str.strip()
     target_date = str(df_pred["date"].iloc[0])
