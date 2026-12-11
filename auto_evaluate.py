@@ -70,7 +70,7 @@ def main():
         return
 
     latest_pred_path = pred_files[-1]
-    df_pred = pd.read_csv(latest_pred_path, dtype={"game_id": str, "purchased_combos": str})
+    df_pred = pd.read_csv(latest_pred_path, dtype={"game_id": str, "box_horses": str, "purchased_combos": str})
     df_pred["game_id"] = df_pred["game_id"].astype(str).str.strip()
     target_date = str(df_pred["date"].iloc[0])
 
@@ -88,6 +88,7 @@ def main():
         actual_env = convert_points_to_8env(actual_points)
         env_match = (row["pred_env"] == actual_env)
 
+        box_str = str(row["box_horses"]).replace("-", ",") if pd.notna(row["box_horses"]) else ""
         combos_str = str(row["purchased_combos"]) if pd.notna(row["purchased_combos"]) else ""
         combos = [c for c in combos_str.split(";") if c]
         purchased_trios = {"-".join(sorted(c.split("-"), key=int)) for c in combos}
@@ -102,6 +103,7 @@ def main():
             "actual_env": actual_env,
             "env_match": env_match,
             "confidence": row["confidence"],
+            "box_str": box_str,
             "bet_cost": int(row["bet_cost"]),
             "is_hit": is_hit,
             "payout": payout,
@@ -155,7 +157,7 @@ def main():
         env_mark = "◎" if r["env_match"] else "≠"
         lines.append(
             f"[{r['place']}{r['race_no']:02d}R] {cat_mark} | {r['pred_env']}({r['confidence']}%) ➔ {r['actual_env']} [{env_mark}] | "
-            f"結果:{r['win_nums']} ({r['actual_points']:,}円) | {hit_mark}"
+            f"予想:{r['box_str']} / 結果:{r['win_nums']} ({r['actual_points']:,}円) | {hit_mark}"
         )
 
     rec_df = df_ev[df_ev["category"].isin(["Safety", "Chaos"])]
