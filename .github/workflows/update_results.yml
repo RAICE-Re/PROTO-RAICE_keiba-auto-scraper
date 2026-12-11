@@ -1,9 +1,9 @@
 name: Auto Update Race Results
 
 on:
-  schedule:
+  # schedule:
     # 毎週 土・日・月の 20:00 JST (11:00 UTC) に自動実行
-    - cron: '0 11 * * 6,0,1'
+  #   - cron: '0 11 * * 6,0,1'
   workflow_dispatch: # スマホから手動テスト実行するためのボタン
 
 permissions:
