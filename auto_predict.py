@@ -3,7 +3,7 @@ import itertools
 import os
 import smtplib
 import warnings
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 
 import joblib
@@ -226,7 +226,6 @@ def evaluate_model(mdl, df_eval, df_odds):
 
     s_roi = (s_ret / s_bet * 100) if s_bet > 0 else 0.0
     c_roi_cap = (c_ret_cap / c_bet * 100) if c_bet > 0 else 0.0
-    # 総合スコア（基礎体力と上限付き回収率のバランス評価）
     total_score = (env_acc * 2.0) + (s_roi * 0.5) + (c_roi_cap * 0.3)
 
     return {
@@ -243,7 +242,6 @@ def select_best_model(df_all, df_odds):
 
     candidates = []
 
-    # 1. 保存済みの歴代チャンピオンを読み込んで評価
     for path in sorted(glob.glob(os.path.join(MODELS_DIR, "*.joblib"))):
         bundle = joblib.load(path)
         metrics = evaluate_model(bundle["model"], df_ev, df_odds)
@@ -255,25 +253,22 @@ def select_best_model(df_all, df_odds):
             **metrics,
         })
 
-    # 2. 新チャレンジャーを評価用データより前で学習して公平にテスト
     chal_eval_model = create_pipeline()
     chal_eval_model.fit(df_tr[FEAT_COLS], df_tr["target_env"])
     chal_metrics = evaluate_model(chal_eval_model, df_ev, df_odds)
 
-    now_tag = datetime.now().strftime("%Y%m%d_%H%M")
+    now_tag = datetime.now(timezone(timedelta(hours=9))).strftime("%Y%m%d_%H%M")
     chal_name = f"champ_{now_tag}.joblib"
     candidates.append({
         "name": f"{chal_name} (NEW)",
         "path": os.path.join(MODELS_DIR, chal_name),
         "is_new": True,
-        "model": None,  # 採用時に全データでフル学習
+        "model": None,
         **chal_metrics,
     })
 
-    # スコア降順にソート
     candidates.sort(key=lambda x: x["score"], reverse=True)
 
-    # 上位 MAX_CHAMPIONS に新チャレンジャーが入っていればフル学習して保存
     top_candidates = candidates[:MAX_CHAMPIONS]
     for c in top_candidates:
         if c["is_new"]:
@@ -285,7 +280,6 @@ def select_best_model(df_all, df_odds):
                 c["path"],
             )
 
-    # 圏外（6位以下）の古いチャンピオンファイルを削除
     for c in candidates[MAX_CHAMPIONS:]:
         if not c["is_new"] and os.path.exists(c["path"]):
             os.remove(c["path"])
@@ -320,13 +314,18 @@ def send_gmail(subject, body):
 # ==========================================
 def main():
     df_odds, df_res = load_and_merge_data()
-    df_all = build_dataset(df_odds, df_res)
 
+    # 日本時間の今日の日付を確認（開催がない日はスキップ）
+    today_jst = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d")
+    df_target = df_odds[df_odds["date"] == today_jst]
+    if df_target.empty:
+        print(f"ℹ️ 本日（{today_jst}）の開催データがないため終了します。")
+        return
+    target_date = today_jst
+
+    df_all = build_dataset(df_odds, df_res)
     best, ranking = select_best_model(df_all, df_odds)
     model = best["model"]
-
-    target_date = df_odds["date"].max()
-    df_target = df_odds[df_odds["date"] == target_date]
 
     lines = []
     lines.append(f"🏇 PROTO-RAICE-0230 Ver 8.4 自動予想 ({target_date})")
@@ -386,7 +385,6 @@ def main():
         bet_cost = bet_points * 100
         box_str = ", ".join(map(str, horses))
 
-        # 夕方の答え合わせ用に全レースの買い目をCSV保存
         pred_rows.append({
             "date": target_date,
             "game_id": g_id,
@@ -412,7 +410,6 @@ def main():
         else:
             race_lines.append(f"  参考BOX  : [{box_str}] ({bet_points}点 / 購入なし)")
 
-    # 予測CSV保存
     pred_csv_path = os.path.join(PRED_DIR, f"pred_{target_date}.csv")
     pd.DataFrame(pred_rows).to_csv(pred_csv_path, index=False, encoding="utf-8-sig")
     print(f"💾 予測CSV保存完了: {pred_csv_path}")
