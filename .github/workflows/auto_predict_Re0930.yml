@@ -27,7 +27,9 @@ jobs:
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-        run: python auto_predict_Re0930.py
+        run: |
+          python auto_predict_Re0930.py
+          python auto_predict_Sync.py
 
       - name: Commit and Push models & predictions
         run: |
